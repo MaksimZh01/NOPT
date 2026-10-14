@@ -59,6 +59,49 @@ inline double two_el_int(const double* B, long n_ao, long n_aux, int p, int q, i
   return cblas_ddot(n_aux, B + (p*n_ao + q)*n_aux, 1, B + (r*n_ao + s)*n_aux, 1);
 }
 
+inline double delta(double *orb_energy, int i, int a, int j, int b,\
+  int k, int l, int c, int d)
+{
+  return 1.0/( - orb_energy[i] + orb_energy[a] + orb_energy[k] + orb_energy[l] - orb_energy[c] - orb_energy[d]) +
+    1.0/( - orb_energy[j] + orb_energy[b] + orb_energy[k] + orb_energy[l] - orb_energy[c] - orb_energy[d]);
+}
+
+inline double double_int(const double *B, long n_ao, long n_aux, int i, int a, int k, int l, int c, int d)
+{
+  return 
+    (i==k) * (2 * two_el_int(B, n_ao, n_aux, a, c, l, d) - two_el_int(B, n_ao, n_aux, a, d, l, c))
+  + (i==l) * (2 * two_el_int(B, n_ao, n_aux, a, d, k, c) - two_el_int(B, n_ao, n_aux, a, c, k, d))
+  - (a==c) * (2 * two_el_int(B, n_ao, n_aux, k, i, l, d) - two_el_int(B, n_ao, n_aux, k, d, l, i))
+  - (a==d) * (2 * two_el_int(B, n_ao, n_aux, k, c, l, i) - two_el_int(B, n_ao, n_aux, k, i, l, c));
+}
+
+inline double triple_int(const double *B, long n_ao, long n_aux, int i, int a, int k, int l, int c, int d)
+{
+  double A1 = 2 * (2 - (i==k) - (i==l) - (k==l) + (i==k)*(k==l))
+    - (a==c) * (1 - (i==k)) * (2 - (i==l) - (k==l))
+    - (a==d) * (1 - (i==l)) * (2 - (i==k) - (k==l));
+  double A2 = -1.0 * (1 - (k==l)) * (2 - (i==k) - (i==l) - (1 - (i==k)) * (1 - (i==l)) * ((a==c) + (a==d)));
+  return A1 * two_el_int(B, n_ao, n_aux, k, c, l, d) + A2 * two_el_int(B, n_ao, n_aux, k, d, l, c);
+}
+
+inline double double_term(double *orb_energy, const double *B, long n_ao, long n_aux, int i, int a,\
+  int j, int b, int k, int l, int c, int d)
+{
+  return 0.0625 * (
+    double_int(B, n_ao, n_aux, i, a, k, l, c, d) * double_int(B, n_ao, n_aux, j, b, k, l, c, d)
+    * delta(orb_energy, i, a, j, b, k, l, c, d)
+  ); //проверить коэффициент перед суммой!!!
+}
+
+inline double triple_term(double *orb_energy, const double *B, long n_ao, long n_aux, int i, int a,\
+  int j, int b, int k, int l, int c, int d)
+{
+  return 0.03125 * (
+    triple_int(B, n_ao, n_aux, i, a, k, l, c, d) * triple_int(B, n_ao, n_aux, j, b, k, l, c, d)
+    * delta(orb_energy, i, a, j, b, k, l, c, d)
+  ); //проверить коэффициент перед суммой!!!
+}
+
 //------------------------------------------------------------------------------------------------------------------------
 int CIS_engine::calc_H_CIS()
 {
@@ -81,14 +124,39 @@ int CIS_engine::calc_H_CIS()
           int j1 = j + n_f;           //  поправка на нумерацию
           int a1 = a + n_f + n_c;     //
           int b1 = b + n_f + n_c;     //
-             
+
           if ( (a==b)&&(i==j) ) { H_iajb = C1 + F[a1*n_ao+a1] - F[i1*n_ao+i1]; }
           else if (a==b) { H_iajb = -F[i1*n_ao+j1]; }
           else if (i==j) { H_iajb = F[a1*n_ao+b1]; }
               
-          H_iajb += 2*two_el_int(B, n_ao, n_aux, a1, i1, b1, j1) - two_el_int(B, n_ao, n_aux, a1, b1, i1, j1);
+          H_iajb += 2 * two_el_int(B, n_ao, n_aux, a1, i1, b1, j1) - two_el_int(B, n_ao, n_aux, a1, b1, i1, j1);
+          printf("H_iajb before PT \t= % .8f\n", H_iajb);
+
+          #pragma omp parallel for
+          for (int ck=0; ck<n_c*n_v; ck++)
+          {
+            int c1 = ck/n_c + n_f + n_c;
+            int k1 = ck%n_c + n_f;
+
+            H_iajb += double_term(M->orb_energy, B, n_ao, n_aux, i1, a1, j1, b1, k1, k1, c1, c1)
+            + triple_term(M->orb_energy, B, n_ao, n_aux, i1, a1, j1, b1, k1, k1, c1, c1);
+
+            for (int l=0; l<n_c; l++)
+            {
+              for (int d=0; d<n_v; d++)
+              {
+                int l1 = l + n_f;           //  поправка на нумерацию
+                int d1 = d + n_f + n_c;     //
+
+                H_iajb += double_term(M->orb_energy, B, n_ao, n_aux, i1, a1, j1, b1, k1, l1, c1, d1)
+                + triple_term(M->orb_energy, B, n_ao, n_aux, i1, a1, j1, b1, k1, l1, c1, d1);
+              } 
+            }
+          }
               
-          H_CIS[((i*n_v + a)*n_c + j)*n_v + b] = H_iajb;            
+          H_CIS[((i*n_v + a)*n_c + j)*n_v + b] = H_iajb;
+          printf("H_iajb after PT \t= % .8f\n", H_iajb);
+          exit(0);
         }
       }    
     }
@@ -465,8 +533,6 @@ int CIS_engine::gen_NO(std::vector <double> w_state, char * job_name)
   
   lapack_diag(D_1, E_1, n_c);
   lapack_diag(D_2, E_2, n_v);
-  
-  
 
   for (int i = 0; i < n_f; i++) //передача заселенности орбиталей
   {
@@ -498,7 +564,6 @@ int CIS_engine::gen_NO(std::vector <double> w_state, char * job_name)
   M->sort_orbs('d');
 
   M->MO_gamess_format();
-
   
   char * name = new char[BUF_LINE_LENGTH];
   
@@ -514,8 +579,6 @@ int CIS_engine::gen_NO(std::vector <double> w_state, char * job_name)
   fprintf(out_stream,"data file         : %s\n",name);
 
   //printf(" Орбитали напечатаны \n");
-  
-  
 
   delete[] name;
   
