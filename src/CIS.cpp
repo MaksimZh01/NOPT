@@ -164,17 +164,17 @@ inline double triple_ints(const double *B, long n_ao, long n_aux, int i, int a, 
   else if (a==b){
     return (0.25 * (8 - 4*(a==d) - 4*A_Ikc + (a==d)*A_Ikc) * two_el_int(B, n_ao, n_aux, k, c, j, d) -
       0.25 * (4 - 2*(a==d) - 2*A_Ikc + (a==d)*A_Ikc) * two_el_int(B, n_ao, n_aux, k, d, j, c)) * 
-      (0.25 * (8 - 4*A_Ikc - 4*A_Ikc + A_Ikc*A_Ikc) * two_el_int(B, n_ao, n_aux, k, c, i, d) -
-      0.25 * (4 - 2*A_Ikc - 2*A_Ikc + A_Ikc*A_Ikc) * two_el_int(B, n_ao, n_aux, k, d, i, c));
+      (0.25 * (8 - 4*(a==d) - 4*A_Jkc + (a==d)*A_Jkc) * two_el_int(B, n_ao, n_aux, k, c, i, d) -
+      0.25 * (4 - 2*(a==d) - 2*A_Jkc + (a==d)*A_Jkc) * two_el_int(B, n_ao, n_aux, k, d, i, c));
   }
   else if (i==j){
     return (0.25 * (8 - 4*(i==l) - 4*A_Ikc + (i==l)*A_Ikc) * two_el_int(B, n_ao, n_aux, k, c, l, b) -
       0.25 * (4 - 2*(i==l) - 2*A_Ikc + (i==l)*A_Ikc) * two_el_int(B, n_ao, n_aux, k, b, l, c)) * 
-      (0.25 * (8 - 4*A_Ikc - 4*A_Ikc + A_Ikc*A_Ikc) * two_el_int(B, n_ao, n_aux, k, c, l, a) -
-      0.25 * (4 - 2*A_Ikc - 2*A_Ikc + A_Ikc*A_Ikc) * two_el_int(B, n_ao, n_aux, k, a, l, c));
+      (0.25 * (8 - 4*(i==l) - 4*A_Jkc + (i==l)*A_Jkc) * two_el_int(B, n_ao, n_aux, k, c, l, a) -
+      0.25 * (4 - 2*(i==l) - 2*A_Jkc + (i==l)*A_Jkc) * two_el_int(B, n_ao, n_aux, k, a, l, c));
   }
-  return 0.25 * (2 - A_Ikc) * (2 * two_el_int(B, n_ao, n_aux, k, c, j, b) - two_el_int(B, n_ao, n_aux, k, b, j, c)) *
-    (2 - A_Jkc)*(2 * two_el_int(B, n_ao, n_aux, k, c, i, a) - two_el_int(B, n_ao, n_aux, k, a, i, c));
+  return 0.5 * (2 - A_Ikc) * (2 * two_el_int(B, n_ao, n_aux, k, c, j, b) - two_el_int(B, n_ao, n_aux, k, b, j, c)) *
+    0.5 * (2 - A_Jkc) * (2 * two_el_int(B, n_ao, n_aux, k, c, i, a) - two_el_int(B, n_ao, n_aux, k, a, i, c));
 }
 
 inline double double_term(double *orb_energy, const double *B, long n_ao, long n_aux, int i, int a,\
@@ -223,7 +223,7 @@ int CIS_engine::calc_H_CIS()
           else if (i==j) { H_iajb = F[a1*n_ao+b1]; }
               
           H_iajb += 2 * two_el_int(B, n_ao, n_aux, a1, i1, b1, j1) - two_el_int(B, n_ao, n_aux, a1, b1, i1, j1);
-          printf("H_iajb before PT \t= % .12f\n", H_iajb);
+          // printf("H_iajb before PT \t= % .12f\n", H_iajb);
 
           #pragma omp parallel for
           for (int ck=0; ck<n_c*n_v; ck++)
@@ -261,7 +261,7 @@ int CIS_engine::calc_H_CIS()
             }
           }
           
-          printf("H_iajb after PT \t= % .12f\n", H_iajb);
+          // printf("H_iajb after PT \t= % .12f\n", H_iajb);
           H_CIS[((i*n_v + a)*n_c + j)*n_v + b] = H_iajb;
           // printf("eps[i] = % .6f\n", M->orb_energy[i]);
           // printf("eps[a] = % .6f\n", M->orb_energy[a]);
@@ -274,7 +274,7 @@ int CIS_engine::calc_H_CIS()
           // printf("delta = % .6f\n", 1.0/( - orb_energy[i] + orb_energy[a] + orb_energy[k] + orb_energy[l]
           //   - orb_energy[c] - orb_energy[d]) +
           //   1.0/( - orb_energy[j] + orb_energy[b] + orb_energy[k] + orb_energy[l] - orb_energy[c] - orb_energy[d]));
-          exit(0);
+          // exit(0);
         }
       }    
     }
