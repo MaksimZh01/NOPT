@@ -610,6 +610,13 @@ int davidson_solver::run_cis(int print, int read_states){
     
     while(true){
         
+         if(n_step==max_it){
+            fprintf(out_stream,"ERROR: davidson diagonalization didn't converge after %d iterations\n", max_it);
+            fprintf(out_stream,"       this means there are some problems with your CI\n");
+            fprintf(out_stream,"       if you believe it is not true try to increase \"dav_it\" parameter\n");
+            break;
+        }
+        
         n_step++;
         
         cis->H_mult(dim);
